@@ -16,18 +16,18 @@ const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
 
 // Suporte a cookies via base64 (COOKIES_B64) ou arquivo (COOKIES_FILE)
 let COOKIES = process.env.COOKIES_FILE || '';
-console.log('===== COOKIES DEBUG START =====');
-console.log('[cookies] COOKIES_FILE env:', process.env.COOKIES_FILE);
-console.log('[cookies] COOKIES inicial:', COOKIES);
-console.log('[cookies] Current working directory:', process.cwd());
-console.log('[cookies] Path check - /app/cookies/cookies.txt exists?', fs.existsSync('/app/cookies/cookies.txt'));
-console.log('[cookies] Path check - /app/cookies exists?', fs.existsSync('/app/cookies'));
+console.error('===== COOKIES DEBUG START =====');
+console.error('[cookies] COOKIES_FILE env:', process.env.COOKIES_FILE);
+console.error('[cookies] COOKIES inicial:', COOKIES);
+console.error('[cookies] Current working directory:', process.cwd());
+console.error('[cookies] Path check - /app/cookies/cookies.txt exists?', fs.existsSync('/app/cookies/cookies.txt'));
+console.error('[cookies] Path check - /app/cookies exists?', fs.existsSync('/app/cookies'));
 if (process.env.COOKIES_B64) {
   try {
     const cookiePath = '/tmp/cookies.txt';
     fs.writeFileSync(cookiePath, Buffer.from(process.env.COOKIES_B64, 'base64'));
     COOKIES = cookiePath;
-    console.log('[cookies] Carregado de COOKIES_B64 ->', cookiePath);
+    console.error('[cookies] Carregado de COOKIES_B64 ->', cookiePath);
   } catch (e) {
     console.error('[cookies] Erro ao decodificar COOKIES_B64:', e.message);
   }
@@ -36,26 +36,26 @@ if (process.env.COOKIES_B64) {
   const localCookie = '/app/cookies/cookies.txt';
   if (fs.existsSync(localCookie)) {
     COOKIES = localCookie;
-    console.log('[cookies] Usando arquivo local:', localCookie);
+    console.error('[cookies] Usando arquivo local:', localCookie);
   } else {
-    console.log('[cookies] localCookie file NOT found at:', localCookie);
+    console.error('[cookies] localCookie file NOT found at:', localCookie);
   }
 }
-console.log('[cookies] COOKIES final:', COOKIES);
-console.log('===== COOKIES DEBUG END =====');
+console.error('[cookies] COOKIES final:', COOKIES);
+console.error('===== COOKIES DEBUG END =====');
 
 const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
 let running = 0;
 
-console.log('========== SERVER STARTED - VERSION 2026-12-15-1259 ==========');
-console.log('PORT:', PORT);
-console.log('YTDLP:', YTDLP);
-console.log('COOKIES_FILE env:', process.env.COOKIES_FILE);
-console.log('COOKIES var:', COOKIES);
-console.log('cwd:', process.cwd());
-console.log('fs.existsSync(/app/cookies/cookies.txt):', fs.existsSync('/app/cookies/cookies.txt'));
-console.log('fs.existsSync(/app/cookies):', fs.existsSync('/app/cookies'));
-console.log('========== SERVER STARTED END ==========');
+console.error('========== SERVER STARTED - VERSION 2026-12-15-1330 ==========');
+console.error('PORT:', PORT);
+console.error('YTDLP:', YTDLP);
+console.error('COOKIES_FILE env:', process.env.COOKIES_FILE);
+console.error('COOKIES var:', COOKIES);
+console.error('cwd:', process.cwd());
+console.error('fs.existsSync(/app/cookies/cookies.txt):', fs.existsSync('/app/cookies/cookies.txt'));
+console.error('fs.existsSync(/app/cookies):', fs.existsSync('/app/cookies'));
+console.error('========== SERVER STARTED END ==========');
 
 const app = express();
 app.set('trust proxy', 1);
