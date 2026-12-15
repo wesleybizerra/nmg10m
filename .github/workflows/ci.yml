@@ -26,8 +26,8 @@ jobs:
 
       - name: Test server starts
         run: |
-          timeout 10 node server.js &
-          sleep 3
+          timeout 15 node server.js &
+          sleep 5
           curl -f http://localhost:3000/api/health
         shell: bash
 
@@ -44,8 +44,9 @@ jobs:
       - name: Test Docker image
         run: |
           docker run -d -p 3000:3000 --name nmg10m-test nmg10m
-          sleep 5
+          sleep 10
           curl -f http://localhost:3000/api/health
+          curl -f -X POST http://localhost:3000/api/info -H "Content-Type: application/json" -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}'
           docker stop nmg10m-test
 
   deploy-netlify:

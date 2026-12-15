@@ -37,3 +37,7 @@ temp/
 
 # Netlify
 .netlify/
+
+# Cookies (não commitar - usar Railway volume)
+cookies.txt
+cookies_ig.txt

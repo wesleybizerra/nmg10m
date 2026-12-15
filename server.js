@@ -3,7 +3,7 @@
  * NMG10M - servidor
  * Requer: Node 18+, yt-dlp e ffmpeg instalados no servidor.
  */
-console.error('>>> TOP OF SERVER.JS - VERSION 2026-12-15-1338 <<<');
+console.error('>>> TOP OF SERVER.JS - VERSION 2026-12-15-1400 <<<');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { spawn } = require('child_process');
@@ -15,6 +15,12 @@ console.error('>>> AFTER REQUIRES <<<');
 
 const PORT = process.env.PORT || 3000;
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
+
+// Configurações de limites
+const MAX_CONCURRENT = Math.min(parseInt(process.env.MAX_CONCURRENT || '2', 10), 2); // Máx 2 para Railway 954MiB
+const MAX_FILE_SIZE = parseInt(process.env.MAX_FILE_SIZE || '1073741824', 10); // 1GB default
+const MAX_MEMORY_MB = parseInt(process.env.MAX_MEMORY_MB || '800', 10); // Limite seguro < 954MiB
+const CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minuto
 
 // Suporte a cookies via base64 (COOKIES_B64) ou arquivo (COOKIES_FILE)
 let COOKIES = process.env.COOKIES_FILE || '';
@@ -46,10 +52,10 @@ if (process.env.COOKIES_B64) {
 console.error('[cookies] COOKIES final:', COOKIES);
 console.error('===== COOKIES DEBUG END =====');
 
-const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
 let running = 0;
+let totalMemoryUsed = 0;
 
-console.error('========== SERVER STARTED - VERSION 2026-12-15-1330 ==========');
+console.error('========== SERVER STARTED - VERSION 2026-12-15-1400 ==========');
 console.error('PORT:', PORT);
 console.error('YTDLP:', YTDLP);
 console.error('COOKIES_FILE env:', process.env.COOKIES_FILE);
@@ -57,8 +63,34 @@ console.error('COOKIES var:', COOKIES);
 console.error('cwd:', process.cwd());
 console.error('fs.existsSync(/app/cookies/cookies.txt):', fs.existsSync('/app/cookies/cookies.txt'));
 console.error('fs.existsSync(/app/cookies):', fs.existsSync('/app/cookies'));
+console.error('MAX_CONCURRENT:', MAX_CONCURRENT);
+console.error('MAX_FILE_SIZE:', MAX_FILE_SIZE);
+console.error('MAX_MEMORY_MB:', MAX_MEMORY_MB);
 console.error('========== SERVER STARTED END ==========');
 
+/* ---------- Utilitários de segurança ---------- */
+function isAllowedHost(hostname) {
+  const allowed = [
+    'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be',
+    'tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com', 'm.tiktok.com',
+    'instagram.com'
+  ];
+  const h = hostname.toLowerCase().replace(/^www\./, '');
+  return allowed.some(d => h === d || h.endsWith('.' + d));
+}
+function validateUrl(raw) {
+  try {
+    const u = new URL(String(raw).trim());
+    if (!/^https?:$/.test(u.protocol)) return null;
+    if (!isAllowedHost(u.hostname)) return null;
+    return u.toString();
+  } catch { return null; }
+}
+function getClientIp(req) {
+  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 'unknown';
+}
+
+/* ---------- Express app ---------- */
 const app = express();
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
@@ -67,18 +99,28 @@ app.use((req, res, next) => {
   res.set('Access-Control-Max-Age', '86400');
   res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.set('Access-Control-Expose-Headers', 'Content-Disposition');
+  // Security headers
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
-app.use('/api/', rateLimit({
-  windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false,
+// Rate limiting por IP + endpoint
+const ipRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120, // 120 req/min por IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientIp(req),
   message: { error: 'Muitas tentativas. Aguarde um minuto e tente de novo.' }
-}));
+});
+app.use('/api/', ipRateLimit);
 
-/* ---------- validação ---------- */
+/* ---------- Validação de plataforma ---------- */
 const HOSTS = {
   youtube: ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'],
   tiktok: ['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com', 'm.tiktok.com'],
@@ -97,15 +139,34 @@ function detect(raw) {
 const THUMB_OK = ['ytimg.com', 'ggpht.com', 'googleusercontent.com', 'tiktokcdn.com', 'tiktokcdn-us.com',
   'tiktokv.com', 'cdninstagram.com', 'fbcdn.net', 'byteoversea.com', 'muscdn.com'];
 
+/* ---------- Memória e limpeza ---------- */
+function getMemoryMB() {
+  const mem = process.memoryUsage();
+  return Math.round((mem.heapUsed + mem.external) / 1024 / 1024);
+}
+function checkMemoryLimit() {
+  const memMB = getMemoryMB();
+  if (memMB > MAX_MEMORY_MB) {
+    console.warn('[memory] Limite excedido:', memMB, 'MB >', MAX_MEMORY_MB, 'MB');
+    return false;
+  }
+  return true;
+}
+
 /* ---------- yt-dlp ---------- */
 let JS_RUNTIME_OK = false;
+let YTDLP_VERSION = 'unknown';
 try {
-  const h = require('child_process').spawnSync(YTDLP, ['--help'], { encoding: 'utf8', timeout: 20000 });
-  JS_RUNTIME_OK = /--js-runtimes/.test(h.stdout || '');
-  if (h.error) console.warn('AVISO: não consegui executar o yt-dlp (' + YTDLP + '):', h.error.message);
+  const h = require('child_process').spawnSync(YTDLP, ['--version'], { encoding: 'utf8', timeout: 10000 });
+  if (h.stdout) YTDLP_VERSION = h.stdout.trim();
+  const h2 = require('child_process').spawnSync(YTDLP, ['--help'], { encoding: 'utf8', timeout: 20000 });
+  JS_RUNTIME_OK = /--js-runtimes/.test(h2.stdout || '');
+  if (h2.error) console.warn('AVISO: não consegui executar o yt-dlp (' + YTDLP + '):', h2.error.message);
 } catch (_) {}
+console.error('[yt-dlp] version:', YTDLP_VERSION, '| JS_RUNTIME_OK:', JS_RUNTIME_OK);
+
 function baseArgs() {
-  const a = ['--no-playlist', '--no-warnings', '--socket-timeout', '20'];
+  const a = ['--no-playlist', '--socket-timeout', '20']; // Removido --no-warnings para diagnóstico
   if (JS_RUNTIME_OK) a.push('--js-runtimes', 'node'); // YouTube exige runtime JS nas versões novas
   if (COOKIES && fs.existsSync(COOKIES)) a.push('--cookies', COOKIES);
   return a;
@@ -144,27 +205,35 @@ function run(args, { timeout = 90000, idle = 0, watchDir = '', onLine } = {}) {
     p.on('close', code => code === 0 ? finish(resolve, out) : finish(reject, new Error(err.trim() || 'falha')));
   });
 }
-function friendly(msg) {
+/* ---------- Classificação de erros (amigável, sem expor internos) ---------- */
+function classifyError(msg) {
   const m = String(msg || '').toLowerCase();
-  if (m.includes('enoent')) return 'O servidor ainda não tem o yt-dlp instalado.';
-  if (m.includes('stalled')) return 'O download travou. Atualize o yt-dlp (yt-dlp -U).';
-  if (m.includes('ffmpeg') || m.includes('ffprobe')) return 'ffmpeg não encontrado no servidor.';
-  if (m.includes('timeout')) return 'A plataforma demorou demais. Tente novamente.';
-  // Mais específico: só se o yt-dlp disser EXPLICITAMENTE que é privado/login/age-gated
-  if (m.includes('video is private') || m.includes('video unavailable') ||
-      m.includes('this video is private') || m.includes('private video') ||
-      m.includes('sign in to confirm') || m.includes('login required') ||
-      m.includes('age-restricted') || m.includes('age gate') ||
-      m.includes('confirm you')) {
-    return 'Este conteúdo é privado, restrito por idade, ou exige login. Só é possível baixar conteúdo público sem restrições.';
+  // 1. Erro de instalação/ambiente
+  if (m.includes('enoent') || m.includes('command not found')) return { code: 'ENV_MISSING', userMsg: 'O servidor não está preparado para baixar. Tente novamente em instantes.' };
+  if (m.includes('stalled')) return { code: 'STALLED', userMsg: 'O download travou. Tente novamente ou use qualidade menor.' };
+  if (m.includes('ffmpeg') || m.includes('ffprobe')) return { code: 'FFMPEG_MISSING', userMsg: 'Erro de processamento de vídeo no servidor.' };
+  if (m.includes('timeout')) return { code: 'TIMEOUT', userMsg: 'A plataforma demorou demais. Tente novamente.' };
+  // 2. Erros de autenticação/bot (NÃO são "privado" - são bloqueio do YouTube)
+  if (m.includes('sign in to confirm') || m.includes('confirm you') || m.includes('not a bot') || m.includes('bot detection')) {
+    return { code: 'ANTIBOT', userMsg: 'O YouTube está bloqueando o download (detecção de bot). Isso acontece sem cookies válidos de login.' };
   }
+  // 3. Conteúdo realmente privado/restrito
+  if (m.includes('video is private') || m.includes('this video is private') || m.includes('private video') ||
+      m.includes('age-restricted') || m.includes('age gate') || m.includes('login required')) {
+    return { code: 'PRIVATE', userMsg: 'Este conteúdo é privado, restrito por idade, ou exige login. Só é possível baixar conteúdo público sem restrições.' };
+  }
+  // 4. Indisponível/removido
+  if (m.includes('unavailable') || m.includes('not available') || m.includes('removed') || m.includes('video unavailable')) {
+    return { code: 'UNAVAILABLE', userMsg: 'Vídeo indisponível ou removido.' };
+  }
+  // 5. Live
   if (m.includes('live event will begin') || m.includes('is live') || m.includes('premiere'))
-    return 'Essa live ainda não terminou. Aguarde ela encerrar e processar no YouTube.';
-  if (m.includes('unavailable') || m.includes('not available') || m.includes('removed'))
-    return 'Vídeo indisponível ou removido.';
-  if (m.includes('unsupported url')) return 'Link não suportado. Cole o link direto do vídeo.';
-  // Mostra erro original do yt-dlp (útil para debug)
-  return 'Erro: ' + String(msg).slice(0, 200);
+    return { code: 'LIVE_PENDING', userMsg: 'Essa live ainda não terminou. Aguarde ela encerrar e processar no YouTube.' };
+  // 6. URL não suportada
+  if (m.includes('unsupported url')) return { code: 'UNSUPPORTED_URL', userMsg: 'Link não suportado. Cole o link direto do vídeo.' };
+  // 7. Erro genérico - loga o original para debug
+  console.error('[classifyError] Erro não mapeado:', String(msg).slice(0, 500));
+  return { code: 'UNKNOWN', userMsg: 'Erro ao processar: ' + String(msg).slice(0, 150) };
 }
 
 /* ---------- Instagram: fotos (sem login) ---------- */
@@ -218,6 +287,12 @@ app.post('/api/info', async (req, res) => {
     if (j.live_status === 'is_live' || j.is_live) return res.status(422).json({ error: 'Essa live ainda está ao vivo. Aguarde ela terminar e o YouTube processar o vídeo.' });
     if (j.live_status === 'is_upcoming') return res.status(422).json({ error: 'Essa live ainda não começou.' });
     if (j.live_status === 'post_live') return res.status(422).json({ error: 'A live terminou, mas o YouTube ainda está processando. Tente de novo em alguns minutos.' });
+
+    // Verifica memória antes de processar
+    if (!checkMemoryLimit()) {
+      return res.status(422).json({ error: 'Servidor com memória alta. Tente novamente em instantes.' });
+    }
+
     const fmts = j.formats || [];
     const hasVideo = fmts.some(f => f.vcodec && f.vcodec !== 'none');
     const isImageOnly = !hasVideo && (fmts.length === 0 || fmts.every(f => ['jpg', 'jpeg', 'png', 'webp'].includes(f.ext)));
@@ -253,7 +328,8 @@ app.post('/api/info', async (req, res) => {
         console.error('[instagram-foto] nenhuma imagem encontrada para', d.url);
       } catch (err) { console.error('[instagram-foto]', err.message); }
     }
-    res.status(422).json({ error: friendly(e.message) });
+    const errorInfo = classifyError(e);
+    res.status(422).json({ error: errorInfo.userMsg, code: errorInfo.code });
   }
 });
 
@@ -296,6 +372,7 @@ app.post('/api/prepare', (req, res) => {
   const type = ['video', 'audio', 'image'].includes(b.type) ? b.type : 'video';
   const q = Math.max(0, Math.min(4320, parseInt(b.q || '0', 10) || 0));
   if (running >= MAX_CONCURRENT) return res.status(503).json({ error: 'Servidor ocupado. Tente novamente em instantes.' });
+  if (!checkMemoryLimit()) return res.status(503).json({ error: 'Servidor com memória alta. Tente novamente em instantes.' });
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nmg-'));
   const id = crypto.randomBytes(12).toString('hex');
@@ -309,23 +386,38 @@ app.post('/api/prepare', (req, res) => {
   args.push('--newline', '--progress', '--progress-template', 'download:NMGP %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s',
     '--concurrent-fragments', '4', '--no-simulate', '--print', 'after_move:filepath', d.url);
 
-  const job = { state: 'working', dir, created: Date.now(), counted: true, progress: '' };
+  const job = { state: 'working', dir, created: Date.now(), counted: true, progress: '', memStart: getMemoryMB() };
   jobs.set(id, job);
   running++;
   run(args, { timeout: 4 * 60 * 60 * 1000, idle: 6 * 60 * 1000, watchDir: dir, onLine: l => { if (l.startsWith('NMGP ')) job.progress = l.slice(5); } }).then(out => {
     const file = out.trim().split('\n').filter(l => !l.startsWith('NMGP ')).pop().trim();
     if (!file || !fs.existsSync(file)) throw new Error('arquivo não gerado');
-    job.file = file; job.state = 'done';
+    // Verifica tamanho do arquivo
+    const stats = fs.statSync(file);
+    if (stats.size > MAX_FILE_SIZE) {
+      fs.rmSync(file, { force: true });
+      throw new Error('Arquivo excede o limite de tamanho permitido.');
+    }
+    job.file = file; job.state = 'done'; job.size = stats.size;
   }).catch(e => {
     console.error('[download]', d.url, '->', String(e.message).slice(0, 500));
-    job.state = 'error'; job.error = friendly(e.message);
+    const errorInfo = classifyError(e);
+    job.state = 'error'; job.error = errorInfo.userMsg; job.errorCode = errorInfo.code;
   }).finally(() => { if (job.counted) { running--; job.counted = false; } });
   res.json({ id });
 });
 app.get('/api/status/:id', (req, res) => {
   const j = jobs.get(req.params.id);
   if (!j) return res.status(404).json({ state: 'error', error: 'Pedido expirou. Tente de novo.' });
-  res.json({ state: j.state, error: j.error || undefined, progress: j.progress || '', age: Math.round((Date.now() - j.created) / 1000) });
+  const memUsage = getMemoryMB();
+  res.json({
+    state: j.state,
+    error: j.error || undefined,
+    progress: j.progress || '',
+    age: Math.round((Date.now() - j.created) / 1000),
+    memoryMB: memUsage,
+    memLimit: MAX_MEMORY_MB
+  });
 });
 app.get('/api/file/:id', (req, res) => {
   const j = jobs.get(req.params.id);
@@ -334,7 +426,16 @@ app.get('/api/file/:id', (req, res) => {
   const base = safeName(path.basename(j.file, ext));
   res.download(j.file, `NMG10M_${base}${ext}`, () => { rmJob(req.params.id); });
 });
-app.get('/api/health', (_req, res) => res.json({ ok: true, running }));
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  running,
+  maxConcurrent: MAX_CONCURRENT,
+  memoryMB: getMemoryMB(),
+  memoryLimitMB: MAX_MEMORY_MB,
+  ytDlpVersion: YTDLP_VERSION,
+  jsRuntime: JS_RUNTIME_OK,
+  uptime: Math.round(process.uptime())
+}));
 
 /* ---------- /api/image (foto do Instagram, via link direto) ---------- */
 app.get('/api/image', async (req, res) => {
