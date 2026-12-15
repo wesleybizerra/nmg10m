@@ -47,6 +47,16 @@ console.log('===== COOKIES DEBUG END =====');
 const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
 let running = 0;
 
+console.log('========== SERVER STARTED - VERSION 2026-12-15-1259 ==========');
+console.log('PORT:', PORT);
+console.log('YTDLP:', YTDLP);
+console.log('COOKIES_FILE env:', process.env.COOKIES_FILE);
+console.log('COOKIES var:', COOKIES);
+console.log('cwd:', process.cwd());
+console.log('fs.existsSync(/app/cookies/cookies.txt):', fs.existsSync('/app/cookies/cookies.txt'));
+console.log('fs.existsSync(/app/cookies):', fs.existsSync('/app/cookies'));
+console.log('========== SERVER STARTED END ==========');
+
 const app = express();
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
