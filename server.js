@@ -18,6 +18,9 @@ const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
 let COOKIES = process.env.COOKIES_FILE || '';
 console.log('[cookies] COOKIES_FILE env:', process.env.COOKIES_FILE);
 console.log('[cookies] COOKIES inicial:', COOKIES);
+console.log('[cookies] Current working directory:', process.cwd());
+console.log('[cookies] Path check - /app/cookies/cookies.txt exists?', fs.existsSync('/app/cookies/cookies.txt'));
+console.log('[cookies] Path check - /app/cookies exists?', fs.existsSync('/app/cookies'));
 if (process.env.COOKIES_B64) {
   try {
     const cookiePath = '/tmp/cookies.txt';
@@ -33,6 +36,8 @@ if (process.env.COOKIES_B64) {
   if (fs.existsSync(localCookie)) {
     COOKIES = localCookie;
     console.log('[cookies] Usando arquivo local:', localCookie);
+  } else {
+    console.log('[cookies] localCookie file NOT found at:', localCookie);
   }
 }
 console.log('[cookies] COOKIES final:', COOKIES);
