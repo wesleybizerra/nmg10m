@@ -1,5 +1,5 @@
 FROM node:20-slim
-# Cache bust: 2026-12-15-1335
+# Cache bust: 2026-12-15-1339
 RUN apt-get update && apt-get install -y --no-install-recommends python3 ffmpeg curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

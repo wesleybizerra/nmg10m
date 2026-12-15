@@ -3,6 +3,7 @@
  * NMG10M - servidor
  * Requer: Node 18+, yt-dlp e ffmpeg instalados no servidor.
  */
+console.error('>>> TOP OF SERVER.JS - VERSION 2026-12-15-1338 <<<');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { spawn } = require('child_process');
@@ -10,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+console.error('>>> AFTER REQUIRES <<<');
 
 const PORT = process.env.PORT || 3000;
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
