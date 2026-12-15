@@ -1,0 +1,304 @@
+'use strict';
+/**
+ * NMG10M - servidor
+ * Requer: Node 18+, yt-dlp e ffmpeg instalados no servidor.
+ */
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
+const COOKIES = process.env.COOKIES_FILE || ''; // opcional (ajuda no Instagram)
+const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
+let running = 0;
+
+const app = express();
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.set('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN || '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.set('Access-Control-Max-Age', '86400');
+  res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.set('Access-Control-Expose-Headers', 'Content-Disposition');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use(express.json({ limit: '10kb' }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+
+app.use('/api/', rateLimit({
+  windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Muitas tentativas. Aguarde um minuto e tente de novo.' }
+}));
+
+/* ---------- validação ---------- */
+const HOSTS = {
+  youtube: ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'],
+  tiktok: ['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com', 'm.tiktok.com'],
+  instagram: ['instagram.com']
+};
+function detect(raw) {
+  let u;
+  try { u = new URL(String(raw).trim()); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const h = u.hostname.toLowerCase().replace(/^www\./, '');
+  for (const [name, list] of Object.entries(HOSTS)) {
+    if (list.some(d => h === d || h.endsWith('.' + d))) return { platform: name, url: u.toString() };
+  }
+  return null;
+}
+const THUMB_OK = ['ytimg.com', 'ggpht.com', 'googleusercontent.com', 'tiktokcdn.com', 'tiktokcdn-us.com',
+  'tiktokv.com', 'cdninstagram.com', 'fbcdn.net', 'byteoversea.com', 'muscdn.com'];
+
+/* ---------- yt-dlp ---------- */
+let JS_RUNTIME_OK = false;
+try {
+  const h = require('child_process').spawnSync(YTDLP, ['--help'], { encoding: 'utf8', timeout: 20000 });
+  JS_RUNTIME_OK = /--js-runtimes/.test(h.stdout || '');
+  if (h.error) console.warn('AVISO: não consegui executar o yt-dlp (' + YTDLP + '):', h.error.message);
+} catch (_) {}
+function baseArgs() {
+  const a = ['--no-playlist', '--no-warnings', '--socket-timeout', '20'];
+  if (JS_RUNTIME_OK) a.push('--js-runtimes', 'node'); // YouTube exige runtime JS nas versões novas
+  if (COOKIES && fs.existsSync(COOKIES)) a.push('--cookies', COOKIES);
+  return a;
+}
+function dirSize(dir) {
+  let n = 0;
+  try {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fp = path.join(dir, f.name);
+      try { n += f.isDirectory() ? dirSize(fp) : fs.statSync(fp).size; } catch (_) {}
+    }
+  } catch (_) {}
+  return n;
+}
+/* idle: ms sem NENHUM sinal de vida (saída do yt-dlp OU arquivos crescendo em watchDir).
+ * Juntar áudio+vídeo de uma live longa fica minutos sem imprimir nada, mas o arquivo cresce. */
+function run(args, { timeout = 90000, idle = 0, watchDir = '', onLine } = {}) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(YTDLP, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', buf = '', lastSize = -1, lastAlive = Date.now();
+    let done = false;
+    const finish = (fn, v) => { if (done) return; done = true; clearTimeout(t); clearInterval(wd); fn(v); };
+    const kill = (msg) => { try { p.kill('SIGKILL'); } catch (_) {} finish(reject, new Error(msg)); };
+    const t = setTimeout(() => kill('timeout'), timeout);
+    const alive = () => { lastAlive = Date.now(); };
+    const wd = idle ? setInterval(() => {
+      if (watchDir) { const sz = dirSize(watchDir); if (sz !== lastSize) { lastSize = sz; alive(); } }
+      if (Date.now() - lastAlive > idle) kill('stalled');
+    }, 10000) : null;
+    p.stdout.on('data', d => {
+      alive(); out += d; if (out.length > 30e6) p.kill('SIGKILL');
+      if (onLine) { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } }
+    });
+    p.stderr.on('data', d => { alive(); err += d; });
+    p.on('error', e => finish(reject, e));
+    p.on('close', code => code === 0 ? finish(resolve, out) : finish(reject, new Error(err.trim() || 'falha')));
+  });
+}
+function friendly(msg) {
+  const m = String(msg || '').toLowerCase();
+  if (m.includes('enoent')) return 'O servidor ainda não tem o yt-dlp instalado. Veja o LEIAME.';
+  if (m.includes('stalled')) return 'O download travou (nada foi baixado por 6 minutos). Tente de novo; se repetir, atualize o yt-dlp (yt-dlp -U) e confira o log do servidor.';
+  if (m.includes('ffmpeg') || m.includes('ffprobe')) return 'O ffmpeg não foi encontrado no servidor. Instale o ffmpeg e coloque no PATH.';
+  if (m.includes('timeout')) return 'A plataforma demorou demais para responder. Tente novamente.';
+  if (m.includes('private') || m.includes('login') || m.includes('sign in') || m.includes('cookies'))
+    return 'Este conteúdo é privado ou exige login. Só é possível baixar conteúdo público.';
+  if (m.includes('live event will begin') || m.includes('is live') || m.includes('premiere'))
+    return 'Essa live ainda não terminou. Aguarde ela encerrar e processar no YouTube.';
+  if (m.includes('unavailable') || m.includes('not available') || m.includes('removed'))
+    return 'Vídeo indisponível ou removido.';
+  if (m.includes('unsupported url')) return 'Link não suportado. Cole o link direto do vídeo ou da foto.';
+  return 'Não foi possível processar este link. Confira se ele está correto e é público.';
+}
+
+/* ---------- Instagram: fotos (sem login) ---------- */
+const IG_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+function igDecode(u) {
+  return String(u).replace(/\\u0026/g, '&').replace(/\\\//g, '/').replace(/&amp;/g, '&').replace(/\\/g, '');
+}
+function igOk(u) {
+  try { const x = new URL(u); const h = x.hostname; return x.protocol === 'https:' && THUMB_OK.some(d => h === d || h.endsWith('.' + d)); } catch { return false; }
+}
+function igExtract(html) {
+  const found = [];
+  const add = u => { u = igDecode(u); if (igOk(u) && !found.some(f => f.split('?')[0] === u.split('?')[0])) found.push(u); };
+  // 1) imagens do embed e og:image
+  for (const m of html.matchAll(/class="EmbeddedMediaImage"[^>]*?\ssrc="([^"]+)"/gi)) add(m[1]);
+  for (const m of html.matchAll(/<img[^>]+src="([^"]+)"[^>]*class="EmbeddedMediaImage"/gi)) add(m[1]);
+  // 2) JSON embutido (display_url de cada foto do carrossel)
+  for (const m of html.matchAll(/display_url\\?"\s*:\s*\\?"(https:(?:(?!\\?").)*)/g)) add(m[1]);
+  if (!found.length) for (const m of html.matchAll(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/gi)) add(m[1]);
+  return found;
+}
+async function instagramImages(rawUrl) {
+  const m = String(rawUrl).match(/\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
+  const tries = [];
+  if (m) {
+    tries.push(`https://www.instagram.com/p/${m[1]}/embed/captioned/`);
+    tries.push(`https://www.instagram.com/p/${m[1]}/embed/`);
+  }
+  tries.push(rawUrl);
+  for (const u of tries) {
+    try {
+      const r = await fetch(u, { headers: { 'user-agent': IG_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,*/*' }, redirect: 'follow' });
+      const html = await r.text();
+      const imgs = igExtract(html);
+      console.log('[instagram-foto]', u, '->', r.status, imgs.length, 'imagem(ns)');
+      if (imgs.length) return imgs;
+    } catch (e) { console.error('[instagram-foto]', u, e.message); }
+  }
+  return [];
+}
+
+/* ---------- /api/info ---------- */
+app.post('/api/info', async (req, res) => {
+  const d = detect(req.body && req.body.url);
+  if (!d) return res.status(400).json({ error: 'Cole um link válido do YouTube, TikTok ou Instagram.' });
+  try {
+    const out = await run([...baseArgs(), '-J', d.url]);
+    let j = JSON.parse(out);
+    if (j.entries && j.entries.length) j = j.entries[0];
+
+    if (j.live_status === 'is_live' || j.is_live) return res.status(422).json({ error: 'Essa live ainda está ao vivo. Aguarde ela terminar e o YouTube processar o vídeo.' });
+    if (j.live_status === 'is_upcoming') return res.status(422).json({ error: 'Essa live ainda não começou.' });
+    if (j.live_status === 'post_live') return res.status(422).json({ error: 'A live terminou, mas o YouTube ainda está processando. Tente de novo em alguns minutos.' });
+    const fmts = j.formats || [];
+    const hasVideo = fmts.some(f => f.vcodec && f.vcodec !== 'none');
+    const isImageOnly = !hasVideo && (fmts.length === 0 || fmts.every(f => ['jpg', 'jpeg', 'png', 'webp'].includes(f.ext)));
+
+    const info = {
+      platform: d.platform,
+      title: j.title || j.description || 'Sem título',
+      author: j.uploader || j.channel || '',
+      duration: j.duration || 0,
+      thumb: j.thumbnail ? '/api/thumb?u=' + encodeURIComponent(j.thumbnail) : '',
+      wasLive: !!j.was_live,
+      kind: isImageOnly ? 'image' : 'video'
+    };
+    if (info.kind === 'video') {
+      const heights = [...new Set(fmts.filter(f => f.vcodec !== 'none' && f.height).map(f => f.height))].sort((a, b) => b - a);
+      const wanted = [2160, 1440, 1080, 720, 480, 360, 240];
+      let q = wanted.filter(w => heights.some(h => h >= w * 0.9 && h <= w * 1.1 || h === w));
+      if (!q.length && heights.length) q = [heights[0]];
+      info.qualities = q.length ? q : [0]; // 0 = melhor disponível
+    }
+    res.json(info);
+  } catch (e) {
+    console.error('[info]', d.url, '->', String(e.message).slice(0, 500));
+    // Fallback para foto do Instagram (yt-dlp não baixa posts só de imagem)
+    if (d.platform === 'instagram') {
+      try {
+        const imgs = await instagramImages(d.url);
+        if (imgs.length) {
+          return res.json({ platform: 'instagram', title: imgs.length > 1 ? `Fotos do Instagram (${imgs.length})` : 'Foto do Instagram',
+            author: '', duration: 0, kind: 'image',
+            thumb: '/api/thumb?u=' + encodeURIComponent(imgs[0]), direct: imgs });
+        }
+        console.error('[instagram-foto] nenhuma imagem encontrada para', d.url);
+      } catch (err) { console.error('[instagram-foto]', err.message); }
+    }
+    res.status(422).json({ error: friendly(e.message) });
+  }
+});
+
+/* ---------- /api/thumb (proxy restrito) ---------- */
+app.get('/api/thumb', async (req, res) => {
+  try {
+    const u = new URL(String(req.query.u || ''));
+    const h = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || !THUMB_OK.some(d => h === d || h.endsWith('.' + d))) return res.sendStatus(403);
+    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0', referer: 'https://www.instagram.com/' } });
+    if (!r.ok) return res.sendStatus(404);
+    res.set('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch { res.sendStatus(400); }
+});
+
+/* ---------- downloads em 3 passos: prepare -> status -> file ----------
+ * O download antigo segurava a conexão até o yt-dlp terminar. Túneis/proxies
+ * (Cloudflare, Render...) cortam em ~100s sem resposta e o navegador mostra
+ * "Failed to fetch". Agora o servidor responde na hora e o site consulta o andamento. */
+const jobs = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, j] of jobs) if (now - j.created > (j.state === 'working' ? 5 * 60 * 60 * 1000 : 30 * 60 * 1000)) { rmJob(id); }
+}, 60 * 1000).unref();
+function rmJob(id) {
+  const j = jobs.get(id); if (!j) return;
+  if (j.counted) { running--; j.counted = false; }
+  if (j.dir) fs.rm(j.dir, { recursive: true, force: true }, () => {});
+  jobs.delete(id);
+}
+function safeName(s) {
+  return (String(s || 'nmg10m').normalize('NFKD').replace(/[^\w\s.-]/g, '').trim().replace(/\s+/g, '_').slice(0, 80)) || 'nmg10m';
+}
+app.post('/api/prepare', (req, res) => {
+  const b = req.body || {};
+  const d = detect(b.url);
+  if (!d) return res.status(400).json({ error: 'Link inválido.' });
+  const type = ['video', 'audio', 'image'].includes(b.type) ? b.type : 'video';
+  const q = Math.max(0, Math.min(4320, parseInt(b.q || '0', 10) || 0));
+  if (running >= MAX_CONCURRENT) return res.status(503).json({ error: 'Servidor ocupado. Tente novamente em instantes.' });
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nmg-'));
+  const id = crypto.randomBytes(12).toString('hex');
+  const tpl = path.join(dir, '%(title).80B.%(ext)s');
+  const args = [...baseArgs(), '-o', tpl, '--no-part', '--restrict-filenames'];
+  if (type === 'audio') args.push('-x', '--audio-format', 'mp3', '--audio-quality', '0');
+  else if (type === 'video') {
+    const sel = q ? `bv*[height<=${q}]+ba/b[height<=${q}]/b` : 'bv*+ba/b';
+    args.push('-f', sel, '--merge-output-format', 'mp4');
+  }
+  args.push('--newline', '--progress', '--progress-template', 'download:NMGP %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s',
+    '--concurrent-fragments', '4', '--no-simulate', '--print', 'after_move:filepath', d.url);
+
+  const job = { state: 'working', dir, created: Date.now(), counted: true, progress: '' };
+  jobs.set(id, job);
+  running++;
+  run(args, { timeout: 4 * 60 * 60 * 1000, idle: 6 * 60 * 1000, watchDir: dir, onLine: l => { if (l.startsWith('NMGP ')) job.progress = l.slice(5); } }).then(out => {
+    const file = out.trim().split('\n').filter(l => !l.startsWith('NMGP ')).pop().trim();
+    if (!file || !fs.existsSync(file)) throw new Error('arquivo não gerado');
+    job.file = file; job.state = 'done';
+  }).catch(e => {
+    console.error('[download]', d.url, '->', String(e.message).slice(0, 500));
+    job.state = 'error'; job.error = friendly(e.message);
+  }).finally(() => { if (job.counted) { running--; job.counted = false; } });
+  res.json({ id });
+});
+app.get('/api/status/:id', (req, res) => {
+  const j = jobs.get(req.params.id);
+  if (!j) return res.status(404).json({ state: 'error', error: 'Pedido expirou. Tente de novo.' });
+  res.json({ state: j.state, error: j.error || undefined, progress: j.progress || '', age: Math.round((Date.now() - j.created) / 1000) });
+});
+app.get('/api/file/:id', (req, res) => {
+  const j = jobs.get(req.params.id);
+  if (!j || j.state !== 'done') return res.status(404).send('Arquivo não encontrado ou expirado.');
+  const ext = path.extname(j.file);
+  const base = safeName(path.basename(j.file, ext));
+  res.download(j.file, `NMG10M_${base}${ext}`, () => { rmJob(req.params.id); });
+});
+app.get('/api/health', (_req, res) => res.json({ ok: true, running }));
+
+/* ---------- /api/image (foto do Instagram, via link direto) ---------- */
+app.get('/api/image', async (req, res) => {
+  try {
+    const u = new URL(String(req.query.u || ''));
+    const h = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || !THUMB_OK.some(d => h === d || h.endsWith('.' + d))) return res.sendStatus(403);
+    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0' } });
+    if (!r.ok) return res.sendStatus(404);
+    res.set('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+    res.set('Content-Disposition', 'attachment; filename="NMG10M_foto.jpg"');
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch { res.sendStatus(400); }
+});
+
+app.listen(PORT, () => console.log(`NMG10M rodando em http://localhost:${PORT}`));

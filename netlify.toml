@@ -1,0 +1,27 @@
+[build]
+  command = "echo 'No build needed - static site'"
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://offline-camp-diamond-produces.trycloudflare.com/api/:splat"
+  status = 200
+  force = true
+  conditions = {Country = ["BR", "US"]}
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

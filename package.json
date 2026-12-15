@@ -1,0 +1,12 @@
+{
+  "name": "nmg10m",
+  "version": "1.0.0",
+  "description": "NMG10M - Baixador de vídeos e fotos (YouTube, TikTok, Instagram)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0"
+  }
+}

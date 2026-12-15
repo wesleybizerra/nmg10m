@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NMG10M</title>
+<meta name="description" content="NMG10M: baixe vídeos e lives do YouTube, vídeos do TikTok e vídeos e fotos do Instagram, de graça, só colando o link.">
+<meta name="theme-color" content="#06080d">
+<link rel="icon" type="image/png" href="https://i.imgur.com/WjyaNwc.png">
+<link rel="apple-touch-icon" href="https://i.imgur.com/WjyaNwc.png">
+<meta property="og:title" content="NMG10M">
+<meta property="og:description" content="Cole o link. Baixe de graça.">
+<meta property="og:image" content="https://i.imgur.com/WjyaNwc.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#06080d; --deep:#0b1118; --teal:#0e5a63; --teal-glow:#1fb5b0;
+  --amber:#ffb347; --amber-deep:#e8791c; --bone:#efe9dd; --mute:#8c97a3; --line:rgba(239,233,221,.14);
+  --display:'Big Shoulders Display','Impact','Arial Narrow',sans-serif;
+  --body:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--ink);color:var(--bone);font-family:var(--body);line-height:1.6;min-height:100vh;overflow-x:hidden;
+  padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+
+/* fundo cinematográfico */
+.scene{position:fixed;inset:0;z-index:-2;background:
+  radial-gradient(ellipse 70% 55% at 15% 10%,rgba(31,181,176,.28),transparent 60%),
+  radial-gradient(ellipse 60% 50% at 90% 85%,rgba(232,121,28,.26),transparent 60%),
+  linear-gradient(180deg,#05070b,#0a1017 60%,#06080d)}
+.beam{position:fixed;top:-20%;left:-10%;width:60%;height:140%;z-index:-1;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,179,71,.07) 48%,transparent 66%);
+  transform:rotate(8deg);animation:sweep 14s ease-in-out infinite alternate}
+@keyframes sweep{from{transform:translateX(-8%) rotate(8deg)}to{transform:translateX(75%) rotate(8deg)}}
+.grain{position:fixed;inset:-50%;z-index:50;pointer-events:none;opacity:.07;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation:grain 1s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+
+/* barras de cinema */
+.bar{position:fixed;left:0;right:0;height:0;background:#000;z-index:60;pointer-events:none;animation:bars 2.4s .2s cubic-bezier(.7,0,.2,1) both}
+.bar.t{top:0}.bar.b{bottom:0}
+@keyframes bars{0%{height:50vh}100%{height:0}}
+
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+
+/* topo */
+header{padding:20px 0}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+.brand img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--amber);box-shadow:0 0 22px rgba(255,179,71,.35)}
+.brand span{font-family:var(--display);font-weight:900;font-size:1.9rem;letter-spacing:.04em}
+nav{display:flex;gap:10px;flex-wrap:wrap}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-family:var(--body);font-weight:700;font-size:.95rem;
+  padding:12px 20px;border-radius:999px;text-decoration:none;cursor:pointer;border:1.5px solid var(--line);background:rgba(255,255,255,.04);
+  color:var(--bone);transition:transform .2s,background .2s,border-color .2s,box-shadow .2s;-webkit-tap-highlight-color:transparent}
+.btn:hover{transform:translateY(-2px);border-color:var(--bone)}
+.btn.help{background:linear-gradient(135deg,var(--amber),var(--amber-deep));color:#1a0e02;border:none;box-shadow:0 8px 28px rgba(232,121,28,.35)}
+.btn.help:hover{box-shadow:0 12px 36px rgba(232,121,28,.55)}
+.btn.chat{border-color:rgba(31,181,176,.6);color:#bff5f2}
+.btn.chat:hover{background:rgba(31,181,176,.14)}
+.btn svg{width:18px;height:18px;flex:none}
+
+/* hero */
+.hero{padding:clamp(40px,9vh,110px) 0 40px;text-align:center;position:relative}
+.hero h1{font-family:var(--display);font-weight:900;text-transform:uppercase;line-height:.88;letter-spacing:.01em;
+  font-size:clamp(3.4rem,13vw,10.5rem);
+  background:linear-gradient(180deg,var(--bone) 25%,#b9b3a6 60%,#6f7a82);-webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 0 80px rgba(31,181,176,.25);animation:rise 1.4s 1.9s cubic-bezier(.2,.8,.2,1) both}
+.hero h1 em{font-style:normal;display:block;font-size:.34em;letter-spacing:.14em;margin-top:.25em;
+  background:linear-gradient(90deg,var(--teal-glow),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{max-width:34em;margin:26px auto 0;color:#cfc9bc;font-size:clamp(1.02rem,2.4vw,1.25rem);animation:rise 1.2s 2.2s both}
+@keyframes rise{from{opacity:0;transform:translateY(24px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+
+/* caixa principal */
+.deck{margin:44px auto 0;max-width:820px;padding:22px;border-radius:26px;position:relative;
+  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid var(--line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);
+  animation:rise 1.2s 2.4s both;text-align:left}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tab{font:inherit;font-weight:700;font-size:.92rem;padding:9px 16px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--mute);cursor:pointer;transition:.2s}
+.tab[aria-selected="true"]{color:#04100f;background:var(--teal-glow);border-color:var(--teal-glow)}
+.tab:hover{color:var(--bone)}
+.tab[aria-selected="true"]:hover{color:#04100f}
+.row{display:flex;gap:10px}
+.row input{flex:1;min-width:0;font:inherit;font-size:1rem;color:var(--bone);padding:17px 20px;border-radius:16px;border:1.5px solid var(--line);background:rgba(0,0,0,.45);transition:border-color .2s,box-shadow .2s}
+.row input::placeholder{color:#66717c}
+.row input:focus{outline:none;border-color:var(--teal-glow);box-shadow:0 0 0 4px rgba(31,181,176,.18)}
+.go{font:inherit;font-weight:700;font-size:1rem;padding:0 28px;border-radius:16px;border:none;cursor:pointer;color:#1a0e02;
+  background:linear-gradient(135deg,var(--amber),var(--amber-deep));box-shadow:0 8px 26px rgba(232,121,28,.35);transition:transform .2s,box-shadow .2s;white-space:nowrap}
+.go:hover{transform:translateY(-2px)}
+.go:disabled{opacity:.6;cursor:wait;transform:none}
+.hint{margin-top:12px;font-size:.88rem;color:var(--mute)}
+.msg{margin-top:14px;padding:13px 16px;border-radius:14px;font-size:.95rem;display:none}
+.msg.err{display:block;background:rgba(255,90,70,.12);border:1px solid rgba(255,90,70,.45);color:#ffc4bb}
+.msg.ok{display:block;background:rgba(31,181,176,.12);border:1px solid rgba(31,181,176,.45);color:#bff5f2}
+
+/* resultado */
+.result{display:none;margin-top:20px;border-top:1px solid var(--line);padding-top:20px;gap:20px;grid-template-columns:240px 1fr;animation:rise .6s both}
+.result.show{display:grid}
+.poster{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line);align-self:start}
+.poster img{width:100%;height:100%;object-fit:cover;display:block}
+.poster .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);padding:2px 9px;border-radius:6px;font-size:.8rem;font-weight:700}
+.meta h2{font-size:1.15rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.meta .by{color:var(--mute);font-size:.92rem;margin-top:4px}
+.opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.opt{font:inherit;font-weight:700;font-size:.95rem;padding:11px 18px;border-radius:12px;border:1.5px solid var(--line);background:rgba(255,255,255,.05);color:var(--bone);cursor:pointer;transition:.2s}
+.opt:hover{border-color:var(--amber);background:rgba(255,179,71,.12);transform:translateY(-2px)}
+.opt.main{background:linear-gradient(135deg,var(--amber),var(--amber-deep));color:#1a0e02;border:none}
+.opt.audio{border-color:rgba(31,181,176,.6)}
+.working{display:none;margin-top:14px;align-items:center;gap:12px;color:#cfc9bc;font-size:.95rem}
+.working.show{display:flex}
+.spin{width:20px;height:20px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:var(--amber);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* seções */
+section.blk{padding:clamp(54px,9vw,100px) 0}
+.blk h2.t{font-family:var(--display);font-weight:900;text-transform:uppercase;font-size:clamp(2.2rem,6vw,4.2rem);line-height:.95;max-width:12em}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-top:34px}
+.card{padding:26px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(170deg,rgba(255,255,255,.05),rgba(255,255,255,.01))}
+.card h3{font-family:var(--display);font-size:1.7rem;font-weight:900;text-transform:uppercase;letter-spacing:.02em;line-height:1}
+.card p{color:#b9b3a6;margin-top:10px;font-size:.97rem}
+.card:nth-child(1){border-top:3px solid #ff4d4d}
+.card:nth-child(2){border-top:3px solid var(--teal-glow)}
+.card:nth-child(3){border-top:3px solid #e1306c}
+.card:nth-child(4){border-top:3px solid var(--amber)}
+
+.steps{display:grid;gap:0;margin-top:34px;max-width:720px}
+.step{display:grid;grid-template-columns:56px 1fr;gap:18px;padding:22px 0;border-bottom:1px solid var(--line)}
+.step b{font-family:var(--display);font-size:3rem;line-height:.9;color:var(--amber)}
+.step p{color:#cfc9bc}
+
+details{border-bottom:1px solid var(--line);padding:18px 0;max-width:760px}
+summary{cursor:pointer;font-weight:700;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';color:var(--amber);font-size:1.4rem;line-height:1}
+details[open] summary::after{content:'–'}
+details p{color:#b9b3a6;margin-top:10px}
+
+.support{margin:20px auto 0;padding:clamp(30px,6vw,60px);border-radius:28px;text-align:center;border:1px solid rgba(255,179,71,.35);
+  background:radial-gradient(ellipse at 50% 0%,rgba(255,179,71,.18),transparent 65%),rgba(255,255,255,.03)}
+.support h2{font-family:var(--display);font-weight:900;text-transform:uppercase;font-size:clamp(2rem,5.5vw,3.6rem);line-height:.95}
+.support p{max-width:30em;margin:14px auto 26px;color:#cfc9bc}
+.support .acts{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+
+footer{padding:40px 0 60px;color:var(--mute);font-size:.88rem;text-align:center}
+footer .brand{justify-content:center;margin-bottom:14px}
+footer p{max-width:44em;margin-inline:auto}
+
+@media (max-width:720px){
+  .row{flex-direction:column}.go{padding:16px}
+  .result.show{grid-template-columns:1fr}
+  header .wrap{flex-direction:column;align-items:flex-start}
+  .brand img{width:40px;height:40px}.brand span{font-size:1.6rem}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}
+  .bar{display:none}
+}
+</style>
+</head>
+<body>
+<div class="scene"></div><div class="beam"></div><div class="grain" aria-hidden="true"></div>
+<div class="bar t" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="NMG10M">
+      <img src="https://i.imgur.com/WjyaNwc.png" alt="Logo do canal NMG10M">
+      <span>NMG10M</span>
+    </a>
+    <nav>
+      <a class="btn help" href="https://livepix.gg/wesleybizerra22" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 5 6.3 5c1.9 0 3.4 1 4.2 2.4h3C14.3 6 15.8 5 17.7 5 21 5 23.1 8.3 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg>
+        AJUDE O CRIADOR DO SITE
+      </a>
+      <a class="btn chat" href="https://www.instagram.com/wesleybizerrayt/" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.2A8 8 0 1 1 21 12z"/></svg>
+        Converse com o Criador do Site
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="hero">
+    <h1>NMG10M<em>Cole o link. Baixe de graça.</em></h1>
+    <p class="lead">Vídeos e lives do YouTube, vídeos do TikTok, vídeos e fotos do Instagram. Sem cadastro, sem pagar nada, em qualquer celular, tablet ou computador.</p>
+
+    <div class="deck" id="baixar">
+      <div class="tabs" role="tablist" aria-label="Plataforma">
+        <button class="tab" role="tab" aria-selected="true" data-p="youtube">YouTube</button>
+        <button class="tab" role="tab" aria-selected="false" data-p="live">Live do YouTube</button>
+        <button class="tab" role="tab" aria-selected="false" data-p="tiktok">TikTok</button>
+        <button class="tab" role="tab" aria-selected="false" data-p="igvideo">Instagram vídeo</button>
+        <button class="tab" role="tab" aria-selected="false" data-p="igfoto">Instagram foto</button>
+      </div>
+      <div class="row">
+        <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole aqui o link do vídeo" aria-label="Link para baixar">
+        <button class="go" id="go">Buscar</button>
+      </div>
+      <p class="hint" id="hint">Exemplo: https://www.youtube.com/watch?v=...</p>
+      <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+      <div class="result" id="result">
+        <div class="poster"><img id="thumb" alt="Prévia do conteúdo"><span class="dur" id="dur"></span></div>
+        <div class="meta">
+          <h2 id="title"></h2>
+          <p class="by" id="by"></p>
+          <div class="opts" id="opts"></div>
+          <div class="working" id="working"><span class="spin"></span><span>Preparando o arquivo. Vídeos longos podem levar alguns minutos. O download começa sozinho.</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="blk">
+  <div class="wrap">
+    <h2 class="t">Tudo o que você precisa, num lugar só</h2>
+    <div class="cols">
+      <div class="card"><h3>YouTube</h3><p>Vídeos em até 4K, quando o original tiver, e também só o áudio em MP3.</p></div>
+      <div class="card"><h3>Lives encerradas</h3><p>A live terminou e já está disponível no canal? Cole o link e baixe a gravação.</p></div>
+      <div class="card"><h3>TikTok</h3><p>Baixe vídeos públicos pelo link, em MP4.</p></div>
+      <div class="card"><h3>Instagram</h3><p>Vídeos e Reels em MP4, e fotos de publicações públicas em imagem.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="blk">
+  <div class="wrap">
+    <h2 class="t">Três passos</h2>
+    <div class="steps">
+      <div class="step"><b>1</b><p><strong>Copie o link</strong> no aplicativo ou no navegador, usando o botão de compartilhar.</p></div>
+      <div class="step"><b>2</b><p><strong>Cole no campo</strong> acima e toque em Buscar.</p></div>
+      <div class="step"><b>3</b><p><strong>Escolha a qualidade</strong> e o arquivo é baixado no seu aparelho.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="blk">
+  <div class="wrap">
+    <h2 class="t">Perguntas frequentes</h2>
+    <div style="margin-top:30px">
+      <details><summary>É realmente de graça?</summary><p>Sim. Não há cadastro nem cobrança. Se o NMG10M te ajudou, você pode apoiar o criador pelo botão de ajuda.</p></details>
+      <details><summary>Funciona no iPhone e no iPad?</summary><p>Sim, em qualquer navegador. No iPhone e no iPad, o arquivo fica na pasta Downloads do app Arquivos.</p></details>
+      <details><summary>Por que um vídeo não foi encontrado?</summary><p>Conteúdo privado, removido ou que exige login não pode ser baixado. Lives só funcionam depois que terminam e o YouTube termina de processar a gravação.</p></details>
+      <details><summary>Posso baixar qualquer vídeo?</summary><p>Baixe apenas conteúdo seu ou que você tenha permissão para salvar. Respeite os direitos autorais e os termos de cada plataforma. Você é responsável pelo uso dos arquivos baixados.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="blk" style="padding-top:0">
+  <div class="wrap">
+    <div class="support">
+      <h2>O NMG10M é grátis e continua no ar por causa de você</h2>
+      <p>Cada apoio ajuda a pagar o servidor e a manter tudo funcionando sem anúncios invasivos.</p>
+      <div class="acts">
+        <a class="btn help" href="https://livepix.gg/wesleybizerra22" target="_blank" rel="noopener noreferrer">AJUDE O CRIADOR DO SITE</a>
+        <a class="btn chat" href="https://www.instagram.com/wesleybizerrayt/" target="_blank" rel="noopener noreferrer">Converse com o Criador do Site</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="brand"><img src="https://i.imgur.com/WjyaNwc.png" alt="Logo NMG10M"><span>NMG10M</span></div>
+    <p>NMG10M não é afiliado ao YouTube, TikTok ou Instagram. Use somente para conteúdo que você tem o direito de baixar.</p>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script>
+(function(){
+  var qs=new URLSearchParams(location.search).get('api');
+  if(qs){try{localStorage.setItem('nmg_api',qs)}catch(_){}}
+  var saved='';try{saved=localStorage.getItem('nmg_api')||''}catch(_){}
+  var API=(qs||window.NMG_API||saved||'').replace(/\/+$/,'');
+  function netErr(){return 'Sem conexão com o servidor'+(API?' ('+API.replace(/^https?:\/\//,'')+')':'')+'. Se você usa túnel Cloudflare, o endereço muda a cada reinício: atualize o config.js ou abra o site com ?api=NOVA_URL.'}
+  var $=function(i){return document.getElementById(i)};
+  var url=$('url'),go=$('go'),msg=$('msg'),result=$('result'),hint=$('hint');
+  var cur=null, platform='youtube';
+  var hints={
+    youtube:['Cole o link do vídeo do YouTube','https://www.youtube.com/watch?v=...'],
+    live:['Cole o link da live já encerrada','Funciona quando a live terminou e foi processada pelo YouTube.'],
+    tiktok:['Cole o link do vídeo do TikTok','https://www.tiktok.com/@usuario/video/...'],
+    igvideo:['Cole o link do vídeo ou Reel do Instagram','https://www.instagram.com/reel/...'],
+    igfoto:['Cole o link da foto do Instagram','https://www.instagram.com/p/...']
+  };
+  document.querySelectorAll('.tab').forEach(function(t){
+    t.addEventListener('click',function(){
+      document.querySelectorAll('.tab').forEach(function(x){x.setAttribute('aria-selected','false')});
+      t.setAttribute('aria-selected','true'); platform=t.dataset.p;
+      url.placeholder=hints[platform][0]; hint.textContent=hints[platform][1];
+      reset(); url.focus();
+    });
+  });
+  function show(text,type){msg.className='msg '+type;msg.textContent=text}
+  function reset(){msg.className='msg';result.classList.remove('show');$('working').classList.remove('show')}
+  function fmt(s){if(!s)return'';var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=Math.floor(s%60);
+    return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
+
+  async function search(){
+    var v=url.value.trim(); reset();
+    if(!v){show('Cole um link primeiro.','err');return}
+    go.disabled=true; go.textContent='Buscando...';
+    try{
+      var r=await fetch(API+'/api/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:v})});
+      var d=await r.json();
+      if(!r.ok) throw new Error(d.error||'Erro ao buscar.');
+      cur={url:v,info:d}; render(d);
+    }catch(e){show(e instanceof TypeError?netErr():e.message,'err')}
+    go.disabled=false; go.textContent='Buscar';
+  }
+  function render(d){
+    $('title').textContent=d.title; $('by').textContent=d.author||'';
+    $('dur').textContent=fmt(d.duration); $('dur').style.display=d.duration?'':'none';
+    var th=$('thumb'); th.src=d.thumb?API+d.thumb:''; th.parentNode.style.display=d.thumb?'':'none';
+    var o=$('opts'); o.innerHTML='';
+    if(d.kind==='image'){
+      var imgs=d.direct?(Array.isArray(d.direct)?d.direct:[d.direct]):null;
+      if(imgs){
+        imgs.forEach(function(u,i){
+          add(o,imgs.length>1?'Baixar foto '+(i+1)+' de '+imgs.length:'Baixar foto',i===0?'main':'',function(){
+            var a=document.createElement('a');a.href=API+'/api/image?u='+encodeURIComponent(u);a.download='';document.body.appendChild(a);a.click();a.remove();
+          });
+        });
+      }else add(o,'Baixar foto','main',function(){start({type:'image',url:cur.url})});
+    }else{
+      (d.qualities||[0]).forEach(function(q,i){
+        add(o,q?('Vídeo MP4 '+q+'p'):'Vídeo MP4 (melhor qualidade)',i===0?'main':'',function(){
+          start({type:'video',q:q,url:cur.url});
+        });
+      });
+      add(o,'Só áudio MP3','audio',function(){start({type:'audio',url:cur.url})});
+    }
+    result.classList.add('show');
+    result.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+  function add(p,t,c,f){var b=document.createElement('button');b.className='opt '+c;b.textContent=t;b.onclick=f;p.appendChild(b)}
+
+  var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+  async function start(body){
+    var w=$('working'); w.classList.add('show'); msg.className='msg';
+    document.querySelectorAll('.opt').forEach(function(b){b.disabled=true});
+    try{
+      var r=await fetch(API+'/api/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      var d=await r.json().catch(function(){return {}});
+      if(!r.ok) throw new Error(d.error||'Falha ao iniciar o download.');
+      var id=d.id, t0=Date.now();
+      for(;;){
+        await sleep(2000);
+        if(Date.now()-t0>4*60*60*1000) throw new Error('Demorou demais. Tente novamente.');
+        var s=await fetch(API+'/api/status/'+id); var j=await s.json().catch(function(){return {}});
+        if(j.state==='error') throw new Error(j.error||'Falha no download.');
+        if(j.state==='done') break;
+        if(j.progress){var pp=j.progress.split('|'),pc=pp[0].trim(),mb=pp[3]&&/^\d+$/.test(pp[3].trim())?(pp[3]/1048576).toFixed(0)+' MB':'';
+          var tx=/^100/.test(pc)?'Finalizando (juntando áudio e vídeo, pode demorar em lives longas)...':'Baixando no servidor: '+(/N\/?A/i.test(pc)?mb:pc+(mb?' ('+mb+')':''))+(pp[1]&&!/N\/?A/i.test(pp[1])?' • '+pp[1].trim():'')+(pp[2]&&!/N\/?A/i.test(pp[2])?' • faltam '+pp[2].trim():'');
+          w.querySelector('span:last-child').textContent=tx}else{w.querySelector('span:last-child').textContent='Preparando... '+(j.age||0)+'s (se passar de 1 minuto sem progresso, veja o log do servidor)'}
+        if(!s.ok) throw new Error(j.error||'Falha no download.');
+      }
+      var a=document.createElement('a'); a.href=API+'/api/file/'+id; a.download='';
+      document.body.appendChild(a); a.click(); setTimeout(function(){a.remove()},4000);
+      show('Download iniciado. Obrigado por usar o NMG10M!','ok');
+    }catch(e){show(e instanceof TypeError?netErr():e.message,'err')}
+    w.classList.remove('show');
+    document.querySelectorAll('.opt').forEach(function(b){b.disabled=false});
+  }
+  go.addEventListener('click',search);
+  url.addEventListener('keydown',function(e){if(e.key==='Enter')search()});
+})();
+</script>
+</body>
+</html>
