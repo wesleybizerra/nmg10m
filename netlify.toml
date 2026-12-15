@@ -1,5 +1,5 @@
 [build]
-  command = "echo 'No build needed - static site'"
+  command = "node -e \"const fs=require('fs'); let c=fs.readFileSync('public/config.js','utf8'); c=c.replace('__NMG_API_URL__', process.env.NMG_API_URL || ''); fs.writeFileSync('public/config.js', c); console.log('NMG_API_URL injetado:', process.env.NMG_API_URL || '(vazio)');\""
   publish = "public"
 
 [functions]
@@ -13,15 +13,3 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-
-[[redirects]]
-  from = "/api/*"
-  to = "https://offline-camp-diamond-produces.trycloudflare.com/api/:splat"
-  status = 200
-  force = true
-  conditions = {Country = ["BR", "US"]}
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200

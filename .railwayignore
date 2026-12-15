@@ -1,0 +1,12 @@
+# Ignorar no deploy do Railway (backend only)
+public/
+.netlify/
+.github/
+README.md
+LEIAME.md
+netlify.toml
+.env
+Scripts/
+Dockerfile
+docker-compose.yml
+*.md
