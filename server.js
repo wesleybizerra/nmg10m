@@ -16,6 +16,8 @@ const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
 
 // Suporte a cookies via base64 (COOKIES_B64) ou arquivo (COOKIES_FILE)
 let COOKIES = process.env.COOKIES_FILE || '';
+console.log('[cookies] COOKIES_FILE env:', process.env.COOKIES_FILE);
+console.log('[cookies] COOKIES inicial:', COOKIES);
 if (process.env.COOKIES_B64) {
   try {
     const cookiePath = '/tmp/cookies.txt';
@@ -33,6 +35,7 @@ if (process.env.COOKIES_B64) {
     console.log('[cookies] Usando arquivo local:', localCookie);
   }
 }
+console.log('[cookies] COOKIES final:', COOKIES);
 
 const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
 let running = 0;
