@@ -13,7 +13,27 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
-const COOKIES = process.env.COOKIES_FILE || ''; // opcional (ajuda no Instagram)
+
+// Suporte a cookies via base64 (COOKIES_B64) ou arquivo (COOKIES_FILE)
+let COOKIES = process.env.COOKIES_FILE || '';
+if (process.env.COOKIES_B64) {
+  try {
+    const cookiePath = '/tmp/cookies.txt';
+    fs.writeFileSync(cookiePath, Buffer.from(process.env.COOKIES_B64, 'base64'));
+    COOKIES = cookiePath;
+    console.log('[cookies] Carregado de COOKIES_B64 ->', cookiePath);
+  } catch (e) {
+    console.error('[cookies] Erro ao decodificar COOKIES_B64:', e.message);
+  }
+} else if (!COOKIES) {
+  // Fallback: tenta arquivo local se existir
+  const localCookie = '/app/cookies/cookies.txt';
+  if (fs.existsSync(localCookie)) {
+    COOKIES = localCookie;
+    console.log('[cookies] Usando arquivo local:', localCookie);
+  }
+}
+
 const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT || '3', 10);
 let running = 0;
 
