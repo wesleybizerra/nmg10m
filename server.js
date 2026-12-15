@@ -104,18 +104,25 @@ function run(args, { timeout = 90000, idle = 0, watchDir = '', onLine } = {}) {
 }
 function friendly(msg) {
   const m = String(msg || '').toLowerCase();
-  if (m.includes('enoent')) return 'O servidor ainda não tem o yt-dlp instalado. Veja o LEIAME.';
-  if (m.includes('stalled')) return 'O download travou (nada foi baixado por 6 minutos). Tente de novo; se repetir, atualize o yt-dlp (yt-dlp -U) e confira o log do servidor.';
-  if (m.includes('ffmpeg') || m.includes('ffprobe')) return 'O ffmpeg não foi encontrado no servidor. Instale o ffmpeg e coloque no PATH.';
-  if (m.includes('timeout')) return 'A plataforma demorou demais para responder. Tente novamente.';
-  if (m.includes('private') || m.includes('login') || m.includes('sign in') || m.includes('cookies'))
-    return 'Este conteúdo é privado ou exige login. Só é possível baixar conteúdo público.';
+  if (m.includes('enoent')) return 'O servidor ainda não tem o yt-dlp instalado.';
+  if (m.includes('stalled')) return 'O download travou. Atualize o yt-dlp (yt-dlp -U).';
+  if (m.includes('ffmpeg') || m.includes('ffprobe')) return 'ffmpeg não encontrado no servidor.';
+  if (m.includes('timeout')) return 'A plataforma demorou demais. Tente novamente.';
+  // Mais específico: só se o yt-dlp disser EXPLICITAMENTE que é privado/login/age-gated
+  if (m.includes('video is private') || m.includes('video unavailable') ||
+      m.includes('this video is private') || m.includes('private video') ||
+      m.includes('sign in to confirm') || m.includes('login required') ||
+      m.includes('age-restricted') || m.includes('age gate') ||
+      m.includes('confirm you')) {
+    return 'Este conteúdo é privado, restrito por idade, ou exige login. Só é possível baixar conteúdo público sem restrições.';
+  }
   if (m.includes('live event will begin') || m.includes('is live') || m.includes('premiere'))
     return 'Essa live ainda não terminou. Aguarde ela encerrar e processar no YouTube.';
   if (m.includes('unavailable') || m.includes('not available') || m.includes('removed'))
     return 'Vídeo indisponível ou removido.';
-  if (m.includes('unsupported url')) return 'Link não suportado. Cole o link direto do vídeo ou da foto.';
-  return 'Não foi possível processar este link. Confira se ele está correto e é público.';
+  if (m.includes('unsupported url')) return 'Link não suportado. Cole o link direto do vídeo.';
+  // Mostra erro original do yt-dlp (útil para debug)
+  return 'Erro: ' + String(msg).slice(0, 200);
 }
 
 /* ---------- Instagram: fotos (sem login) ---------- */
