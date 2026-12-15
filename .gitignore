@@ -41,3 +41,8 @@ temp/
 # Cookies (não commitar - usar Railway volume)
 cookies.txt
 cookies_ig.txt
+# Arquivos privados e temporarios
+cookies*.txt
+*.webm
+.env
+.env.local
